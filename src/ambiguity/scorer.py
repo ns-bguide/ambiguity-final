@@ -101,7 +101,11 @@ class AmbiguityModelEN(BaseAmbiguityModel):
         in_hunspell = False if entry is None else bool(entry.in_hunspell)
         in_wiktionary = False if entry is None else bool(entry.in_wiktionary)
         # Enriched signals from Wiktionary (optional)
-        extra = {} if entry is None else dict(entry.extra)
+        # Guard against entry.extra being None in tests or legacy data.
+        if entry is None:
+            extra = {}
+        else:
+            extra = dict(entry.extra) if getattr(entry, "extra", None) else {}
         wiki_views = int(extra.get("wiki_page_views_30d", 0) or 0)
         wiki_edits = int(extra.get("wiki_total_edits", 0) or 0)
         wiki_entries_count = int(extra.get("wiki_entries_count", 0) or 0)

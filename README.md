@@ -21,31 +21,46 @@ Data download:
 - Prebuilt raw data for this project can be downloaded from Google Drive: https://drive.google.com/drive/folders/1W0DZIFcstRf9-rNPpMofFlnJJ-oYg46P?usp=drive_link
 - The Drive folder mirrors the expected `data/raw/` structure. You can place its contents under `data/raw/` to use directly with the scripts here.
 
-### Wiktionary Enrichment
+## Installation
+
+- Editable dev install (recommended for local work):
+   ```bash
+   python3 -m venv .venv
+   .venv/bin/python -m pip install --upgrade pip
+   .venv/bin/python -m pip install -e .[dev]
+   # Optional Hunspell extras once OS deps are ready
+   .venv/bin/python -m pip install -e .[hunspell]
+   ```
+
+- From PyPI (once published):
+   ```bash
+   python3 -m pip install ambiguity-toolkit
+   # Optional extras
+   python3 -m pip install "ambiguity-toolkit[hunspell]" "ambiguity-toolkit[dev]"
+   ```
+
+## Wiktionary Enrichment
 
 Wiktionary data used here is enriched via the Wikimedia API to include page-level metrics and per-language entry details. The builder consumes these signals and exposes them as `wiki_page_views_30d`, `wiki_total_edits`, `wiki_entries_count`, and a derived `wiki_single_entry_page` flag (from hidden categories like "Category:Pages with 1 entry"). A typical JSONL row looks like:
 
 ```json
 {
-   "word": "free",
-   "languages": ["English", "Galician", "Low German", "English"],
-   "tags": ["Adjective", "Adverb", "Noun", "Verb", "Verb", "Adjective", "Proper noun"],
-   "entries": [
-      {"language": "English", "tags": ["Adjective", "Adverb", "Noun", "Verb"]},
-      {"language": "Galician", "tags": ["Verb"]},
-      {"language": "Low German", "tags": ["Adjective"]},
-      {"language": "English", "tags": ["Proper noun"]}
-   ],
-   "_pageid": 19,
-   "_title": "free",
-   "page_views_30d": 14637,
-   "total_edits": 1472,
-   "recent_authors_30d": 3,
-   "hidden_categories": [
-      "Category:Pages with 3 entries",
-      "Category:Pages with entries"
-      // ... many more per-page maintenance categories
-   ]
+  "word": "free",
+  "languages": ["English", "Galician", "Low German", "English"],
+  "entries": [
+    {"language": "English", "tags": ["Adjective", "Adverb", "Noun", "Verb"]},
+    {"language": "Galician", "tags": ["Verb"]},
+    {"language": "Low German", "tags": ["Adjective"]},
+    {"language": "English", "tags": ["Proper noun"]}
+  ],
+  "_pageid": 19,
+  "_title": "free",
+  "page_views_30d": 14637,
+  "total_edits": 1472,
+  "hidden_categories": [
+    "Category:Pages with 3 entries",
+    "Category:Pages with 1 entry"
+  ]
 }
 ```
 
@@ -53,18 +68,16 @@ The builder counts `entries` that match the target language to compute `wiki_ent
 
 ## Quickstart
 
-1. **Create and populate a virtual environment**
+1. **Create and install (editable dev)**
    ```bash
    python3 -m venv .venv
    .venv/bin/python -m pip install --upgrade pip
    .venv/bin/python -m pip install -e .[dev]
    ```
-   Optional: install Hunspell bindings after native prerequisites are present via
-   `.venv/bin/python -m pip install -e .[hunspell]`.
 
 2. **Build the English lexicon**
    ```bash
-   .venv/bin/python scripts/build_lexicon.py --lang-code en --output data/processed/lexicon_en.parquet
+   ambiguity-build-lexicon --lang-code en --output data/processed/lexicon_en.parquet
    ```
    Useful flags:
    - `--wordfreq-top-n`: limit the number of wordfreq tokens (default `1500000`).
@@ -79,23 +92,23 @@ The builder counts `entries` that match the target language to compute `wiki_ent
        printf 'the\nbank\nzebra\nAmsterdam\nKubernetes\npneumonoultramicroscopicsilicovolcanoconiosis\n' > data/raw/en/sample_terms.txt
        ```
     - Run the scorer (CSV output):
-       ```bash
-       .venv/bin/python scripts/score_terms.py \
-          --lang-code en \
-          --input data/raw/en/sample_terms.txt \
-          --output data/processed/amb_scores_en.csv \
-          --format csv \
-          --output-profile interpretable \
-          --verbose
-       ```
+          ```bash
+          ambiguity-score-terms \
+             --lang-code en \
+             --input data/raw/en/sample_terms.txt \
+             --output data/processed/amb_scores_en.csv \
+             --format csv \
+             --output-profile interpretable \
+             --verbose
+          ```
     - JSON output (alternative):
-       ```bash
-       .venv/bin/python scripts/score_terms.py \
-          --lang-code en \
-          --input data/raw/en/sample_terms.txt \
-          --output data/processed/amb_scores_en.json \
-          --format json
-       ```
+          ```bash
+          ambiguity-score-terms \
+             --lang-code en \
+             --input data/raw/en/sample_terms.txt \
+             --output data/processed/amb_scores_en.json \
+             --format json
+          ```
 
    Simplified CSV (interpretable profile) includes: `term, label, score, winner_signals, winner_contrib, freq_wordfreq, n_lexicons, len_token, wiki_entries_count, wiki_page_views_30d, wiki_total_edits`.
    - `winner_signals`: concise list of active signals that contributed to the chosen class (e.g., `nlex_common|in_wordfreq`, `freq_rare|len_long`).
@@ -128,24 +141,36 @@ Tuning tips:
 - Increasing a signal’s weight amplifies its influence on the chosen class.
 - Use `winner_signals` and `winner_contrib` to validate and refine your settings.
 
-   Use a custom lexicon (e.g., enriched Wiktionary fields) via:
+    Use a custom lexicon (e.g., enriched Wiktionary fields) via:
+      ```bash
+      ambiguity-score-terms \
+         --lang-code en \
+         --lexicon data/processed/lexicon_en_enriched.parquet \
+         --input data/raw/en/sample_terms.txt \
+         --output data/processed/amb_scores_en_enriched.csv \
+         --format csv \
+         --output-profile interpretable \
+         --config configs/en_model_config.yaml
+      ```
+
+4. **Append ambiguity labels to a CSV**
+
     ```bash
-    .venv/bin/python scripts/score_terms.py \
+    ambiguity-score-terms-csv \
        --lang-code en \
-       --lexicon data/processed/lexicon_en_enriched.parquet \
-       --input data/raw/en/sample_terms.txt \
-       --output data/processed/amb_scores_en_enriched.csv \
-       --format csv \
-       --output-profile interpretable \
-       --config configs/en_model_config.yaml
+       --input-csv data/input_tests/drug_names_combined_agg.csv \
+       --term-column Term \
+       --output outputs/drug_names_combined_agg_scored.csv
     ```
 
-4. **Summarize the built lexicon**
-    ```bash
-    .venv/bin/python scripts/summarize_lexicon.py --lang-code en --top-n 10 --sample-n 10 --verbose
-    ```
+    This writes `outputs/drug_names_combined_agg_scored.csv` with `ambiguity_label`, `ambiguity_score`, and winner signal summary.
 
-5. **Run the test suite** (as components are implemented)
+5. **Summarize the built lexicon**
+   ```bash
+   ambiguity-summarize-lexicon --lang-code en --top-n 10 --sample-n 10 --verbose
+   ```
+
+6. **Run the test suite**
    ```bash
    .venv/bin/python -m pytest
    ```
@@ -153,15 +178,15 @@ Tuning tips:
 ## Regex Stress Tester
 - Run a pattern across discovered languages (lexicon_*.parquet):
    ```bash
-   .venv/bin/python scripts/regex_stress_test.py \
-      --pattern '^[A-Z][a-z]+' \
-      --languages en,pt \
-      --mode search \
-      --ignore-case \
-      --limit-per-lang 200000 \
-      --max-matches-per-lang 1000 \
-      --output data/processed/regex_matches_en_pt.json \
-      --verbose
+   ambiguity-regex-stress \
+     --pattern '^[A-Z][a-z]+' \
+     --languages en,pt \
+     --mode search \
+     --ignore-case \
+     --limit-per-lang 200000 \
+     --max-matches-per-lang 1000 \
+     --output data/processed/regex_matches_en_pt.json \
+     --verbose
    ```
 - Modes and flags:
    - `--mode search|fullmatch`: choose `re.search` vs `re.fullmatch`.
@@ -188,7 +213,7 @@ Tuning tips:
 
  YAML usage example:
  ```bash
- .venv/bin/python scripts/score_terms.py \
+ ambiguity-score-terms \
     --lang-code en \
     --input data/raw/en/sample_terms.txt \
     --output data/processed/amb_scores_en.csv \
@@ -202,7 +227,7 @@ Tuning tips:
 
 Example with overrides:
 ```bash
-.venv/bin/python scripts/score_terms.py \
+ambiguity-score-terms \
    --lang-code en \
    --input data/raw/en/sample_terms.txt \
    --output data/processed/amb_scores_en.csv \
@@ -210,8 +235,7 @@ Example with overrides:
    --freq-log-common -6.5 \
    --n-lexicons-common 3 \
    --short-token-len-max 2 \
-   --alpha-token-len-max 3 \
-   # nonalpha ratio override removed
+   --alpha-token-len-max 3
 ```
 
 ## Development Workflow
@@ -228,6 +252,21 @@ Example with overrides:
    ```
 - Hunspell bindings are optional. If you opt in via `.[hunspell]`, install the OS packages (`libhunspell-dev`, dictionary locales) first.
 - When running commands in CI or scripts, always call Python via the virtualenv path (`.venv/bin/python`) instead of activating the environment.
+## Deployment
+- Bump the version in [pyproject.toml](pyproject.toml) (semantic versioning).
+- Build and publish (requires `build` and `twine`):
+   ```bash
+   .venv/bin/python -m pip install build twine
+   .venv/bin/python -m build
+   .venv/bin/python -m twine upload dist/*
+   ```
+- Verify install works from a clean environment:
+   ```bash
+   python3 -m venv /tmp/amb-venv
+   /tmp/amb-venv/bin/python -m pip install ambiguity-toolkit
+   /tmp/amb-venv/bin/ambiguity-score-terms --help
+   ```
+
 
 ---
 Questions or issues? Add notes to the plan file or open a ticket before modifying the pipeline.

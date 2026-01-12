@@ -15,9 +15,10 @@ dependencies = [
     "polars>=0.20",
     "wordfreq>=3.0",
     "pyarrow>=14.0",
-    "pyyaml>=6.0"
+    "pyyaml>=6.0",
     "langcodes[data]>=3.3"
 ]
+readme = "README.md"
 
 [project.optional-dependencies]
 dev = [
@@ -26,6 +27,13 @@ dev = [
 hunspell = [
     "hunspell>=0.5"
 ]
+
+[project.scripts]
+ambiguity-score-terms = "ambiguity.cli.score_terms:main"
+ambiguity-score-terms-csv = "ambiguity.cli.score_terms_csv:main"
+ambiguity-build-lexicon = "ambiguity.cli.build_lexicon:main"
+ambiguity-regex-stress = "ambiguity.cli.regex_stress_test:main"
+ambiguity-summarize-lexicon = "ambiguity.cli.summarize_lexicon:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
